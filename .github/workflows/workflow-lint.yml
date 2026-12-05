@@ -1,0 +1,36 @@
+name: Workflow Security
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+      - action.yml
+      - renovate.json
+  push:
+    branches:
+      - main
+    paths:
+      - .github/**
+      - action.yml
+      - renovate.json
+
+permissions:
+  contents: read
+
+jobs:
+  workflow-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx run --spec zizmor==1.33.1 zizmor --offline --no-progress --format github --min-severity medium .github/workflows action.yml
+      - name: Run actionlint in an isolated container
+        run: |
+          image='rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667'
+          docker pull "$image"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 \
+            --user=65534:65534 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --workdir /repo "$image" -shellcheck= -pyflakes=
