@@ -54,7 +54,7 @@
     "husky": "9.1.7",
     "jest": "30.5.2",
     "lint-staged": "17.6.2",
-    "nock": "15.0.6",
+    "nock": "15.0.7",
     "prettier": "3.10.1",
     "smee-client": "5.0.0",
     "ts-jest": "29.4.15",
