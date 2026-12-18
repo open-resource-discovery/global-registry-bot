@@ -21,9 +21,40 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for workflow changes
+        id: workflows
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          range="${BASE_SHA}..HEAD"
+          if [[ -n "$PR_HEAD_SHA" ]]; then
+            range="${BASE_SHA}...${PR_HEAD_SHA}"
+          fi
+          # Only skip lint when Git can confirm that no relevant files changed.
+          if [[ -n "$BASE_SHA" ]] && git diff --quiet --no-ext-diff --no-renames "$range" -- .github/ action.yml renovate.json; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check workflow security with zizmor
+        if: steps.workflows.outputs.skip != 'true'
+        run: pipx run --spec zizmor==1.33.1 zizmor --offline --no-progress --format github --min-severity medium .github/workflows action.yml
+
+      - name: Run actionlint in an isolated container
+        if: steps.workflows.outputs.skip != 'true'
+        run: |
+          image='rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667'
+          docker pull "$image"
+          docker run --rm --pull=never --network=none --read-only \
+            --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 \
+            --user=65534:65534 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --workdir /repo "$image" -shellcheck= -pyflakes=
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26.15.0'
